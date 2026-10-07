@@ -18,6 +18,8 @@ description: 开发、迁移、审查或排障 EdgeOne 国际版（edgeone.ai）
 
 优先沿用仓库现有目录和入口。空项目或约定不明时，不凭记忆选目录：先读 [references/runtime-routing.md](references/runtime-routing.md)，再以当前官方文档、模板或 `edgeone pages init` 生成结果为准。不要把 `functions/` 自动重命名成 `edge-functions/`；两者在官方材料中仍并存。
 
+用户给出已成功部署的参考仓库时，把它的函数目录、共享模块位置和导出形式视为当前项目的强证据。例如经典 `functions/` 项目常把共享代码放在 `functions/_lib/`，路由同时提供命名 `onRequest` 和 `export default onRequest`；不要在没有运行时验证时将它改成另一套目录模型。
+
 ## Pages Edge Functions 工作流
 
 1. 检查项目根、构建输出目录、函数目录、`package.json`、`edgeone.json` 和现有导出风格。
@@ -95,6 +97,8 @@ return new Response(upstream.body, { status: upstream.status, headers });
 
 ## 本地验证与部署排障
 
+直接上传 ZIP 时，`index.html`、`functions/` / `edge-functions/` 和项目配置必须位于压缩包根目录，不要多包一层项目文件夹。打包后用 `unzip -l` 检查首层路径；“编译成功”不能证明上传根目录和运行时路由正确。
+
 优先使用官方 CLI：
 
 ```bash
@@ -114,6 +118,8 @@ edgeone pages dev
 4. 502/上游错误：先透传状态和安全的错误体；再检查 UA、出口 IP、超时和取消。
 5. SSE 卡住：确认首事件、增量事件、`[DONE]`/terminal 事件、异常 terminal 事件及 reader 释放。
 6. 需要 Node 内置模块或框架：迁移到 Pages Node/Cloud Functions，而不是给 Edge 运行时加 polyfill。
+
+若静态首页和所有函数路由同时返回 `545 Error return from script`，先检查 ZIP 是否多包一层目录，再检查是否混用 `functions/` 与 `edge-functions/` 或跨函数根目录导入模块。记录响应中的 `X-NWS-LOG-UUID`，到控制台运行时日志定位；不要只根据 CI 构建成功宣称可用。
 
 ## Resources
 

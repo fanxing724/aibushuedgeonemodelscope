@@ -55,7 +55,13 @@ addEventListener('fetch', event => {
 - 不复制大量 helper 到每条路由；复制会造成安全修复漂移。
 - 不假设 `_` 前缀必然排除路由，除非当前官方文档或本地脚手架已验证。
 
-## 5. 证据优先级
+已运行的经典 `functions/` 项目也是有效的项目级证据：如果它已使用 `functions/_lib/` 和相对导入，应保留该形式。某些已验证的经典项目同时导出 `export function onRequest(...)` 与 `export default onRequest`；这是项目兼容策略，不应无条件推广到新 `edge-functions/` 模板。
+
+## 5. 直接上传的压缩包根目录
+
+直接上传项目 ZIP 时，压缩包首层应直接是 `index.html`、`functions/` / `edge-functions/`、`package.json` 等项目文件。不要生成 `project-name/index.html` 这种多一层包装的结构。交付前执行 `unzip -l artifact.zip`，并确认路由目录位于首层。
+
+## 6. 证据优先级
 
 平台能力会变化，按以下优先级作判断：
 
