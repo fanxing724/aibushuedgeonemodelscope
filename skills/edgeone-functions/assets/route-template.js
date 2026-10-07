@@ -1,152 +1,137 @@
-// EdgeOne Pages Functions 起手骨架 —— 复制到 functions/<你的路径>.js 后裁剪。
-// 只用标准 Web API,因此能在 Node 18+ 里直接 import 测试。
-// 无硬编码默认值:所有随部署而变的项都从 env 读,缺失即 500。
+// 经典 EdgeOne Pages `functions/` 路由骨架。
+// 新式 `edge-functions/`、`cloud-functions/` 或 `node-functions/` 项目应沿用其脚手架导出方式。
 
-// ---------- 配置 ----------
-
-// env 优先 context.env;globalThis 兜底是因为国际版注入路径未被证实,两处都不落到就是没配。
 export function envStr(env, name) {
-  const v = env && env[name];
-  if (v) return String(v).trim();
-  const g = typeof globalThis !== 'undefined' ? globalThis[name] : undefined;
-  if (typeof g !== 'undefined' && g) return String(g).trim();
-  return '';
+  const value = env?.[name];
+  return value == null ? '' : String(value).trim();
+}
+
+export function envBool(env, name, fallback = false) {
+  const value = envStr(env, name).toLowerCase();
+  if (!value) return fallback;
+  if (['1', 'true', 'yes', 'on'].includes(value)) return true;
+  if (['0', 'false', 'no', 'off'].includes(value)) return false;
+  throw new Error(`${name} 必须是 true/false`);
 }
 
 export function requireEnv(env, name) {
-  const v = envStr(env, name);
-  if (!v) throw new Error(`缺少环境变量 ${name}`);
-  return v;
+  const value = envStr(env, name);
+  if (!value) throw new Error(`缺少环境变量 ${name}`);
+  return value;
 }
 
-// 本函数需要哪些变量,集中在这里声明一次,探针路由和错误信息都复用它。
-export const CONFIG_SCHEMA = ['TARGET_BASE_URL'];
+export const CONFIG_SCHEMA = ['TARGET_BASE_URL', 'ACCESS_TOKENS'];
 
 export function loadConfig(env) {
   return {
     targetBase: requireEnv(env, 'TARGET_BASE_URL').replace(/\/+$/, ''),
-    // timeoutsMs: Number(envStr(env, 'TIMEOUT_MS')) || undefined,
+    tokens: requireEnv(env, 'ACCESS_TOKENS').split(',').map(s => s.trim()).filter(Boolean),
   };
 }
 
-// ---------- 响应 ----------
-
-// 无 middleware,CORS 每个路由文件各一份。allow-headers 必须覆盖本路由实际接受的头。
 export function originAllowlist(env) {
   return envStr(env, 'ALLOWED_ORIGINS').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
 }
 
 export function corsHeaders(request, env) {
-  const h = {
+  const headers = {
     'access-control-allow-methods': 'GET, POST, OPTIONS',
     'access-control-allow-headers': 'authorization, content-type, x-api-key',
     'access-control-max-age': '86400',
   };
-  const list = originAllowlist(env);
+  const allow = originAllowlist(env);
   const origin = request.headers.get('origin');
-  if (!list.length) h['access-control-allow-origin'] = '*';       // 默认开放:确认这是你要的语义再上线
-  else if (origin && (list.includes('*') || list.includes(origin))) {
-    h['access-control-allow-origin'] = origin;
-    h['vary'] = 'origin';                                          // 回显 origin 必带 Vary
+  if (allow.includes('*')) headers['access-control-allow-origin'] = '*';
+  else if (allow.length) {
+    headers.vary = 'Origin';
+    if (origin && allow.includes(origin)) headers['access-control-allow-origin'] = origin;
   }
-  return h;
+  return headers;
 }
 
-function withBase(request, env, extra) {
-  return Object.assign(corsHeaders(request, env), { 'cache-control': 'no-store' }, extra);
+function responseHeaders(request, env, extra = {}) {
+  return { ...corsHeaders(request, env), 'cache-control': 'no-store', ...extra };
 }
 
-export function json(request, env, obj, status) {
-  return new Response(JSON.stringify(obj), {
+export function json(request, env, value, status = 200) {
+  return new Response(JSON.stringify(value), {
     status,
-    headers: withBase(request, env, { 'content-type': 'application/json; charset=utf-8' }),
+    headers: responseHeaders(request, env, { 'content-type': 'application/json; charset=utf-8' }),
   });
 }
 
-export function text(request, env, body, status) {
-  return new Response(body, {
-    status,
-    headers: withBase(request, env, { 'content-type': 'text/plain; charset=utf-8' }),
-  });
+export function options(request, env) {
+  return new Response(null, { status: 204, headers: corsHeaders(request, env) });
 }
-
-// ---------- 准入 ----------
 
 export function bearer(request) {
-  const auth = request.headers.get('authorization') || '';
-  return /^bearer\s+/i.test(auth) ? auth.replace(/^bearer\s+/i, '').trim() : '';
+  const value = request.headers.get('authorization') || '';
+  return /^bearer\s+/i.test(value) ? value.replace(/^bearer\s+/i, '').trim() : '';
 }
 
-// ACCESS_TOKENS 为逗号分隔白名单;未配置表示本路由不启用鉴权(显式选择,不是默认放行)。
-export function gate(request, env) {
-  const required = envStr(env, 'ACCESS_TOKENS');
-  if (!required) return { authz: 'open' };
-  const tok = bearer(request) || request.headers.get('x-api-key') || '';
-  if (!tok) return json(request, env, { error: { message: '需要携带凭据' } }, 401);
-  if (!required.split(',').map(s => s.trim()).filter(Boolean).includes(tok)) {
-    return json(request, env, { error: { message: '凭据无效' } }, 403);
-  }
+export function gate(request, env, cfg) {
+  const token = bearer(request) || request.headers.get('x-api-key') || '';
+  if (!token) return json(request, env, { error: { message: '需要携带凭据' } }, 401);
+  if (!cfg.tokens.includes(token)) return json(request, env, { error: { message: '凭据无效' } }, 403);
   return { authz: 'token' };
 }
 
-// ---------- 入口 ----------
+export async function onRequest({ request, env }) {
+  if (request.method === 'OPTIONS') return options(request, env);
 
-export async function onRequest(context) {
-  const { request, env } = context;
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders(request, env) });
-
-  const ALLOWED = ['GET', 'POST'];                                 // ← 按本路由实际支持的方法改
-  if (!ALLOWED.includes(request.method)) {
+  const allowed = ['GET', 'POST']; // 按路由实际能力修改，并同步 CORS allow-methods。
+  if (!allowed.includes(request.method)) {
     return json(request, env, { error: { message: 'Method Not Allowed' } }, 405);
   }
 
   let cfg;
-  try { cfg = loadConfig(env); }
-  catch (e) { return json(request, env, { error: { message: e.message } }, 500); }   // 配置缺失早失败,不带病出站
+  try {
+    cfg = loadConfig(env);
+  } catch (error) {
+    return json(request, env, { error: { message: error.message } }, 500);
+  }
 
-  const authed = gate(request, env);
+  const authed = gate(request, env, cfg);
   if (authed instanceof Response) return authed;
 
   try {
     return await handle(request, env, cfg, authed);
-  } catch (e) {
-    // 不回显 e.stack / 内部 URL / env
-    return json(request, env, { error: { message: '处理失败:' + (e && e.message ? e.message : 'unknown') } }, 502);
+  } catch {
+    return json(request, env, { error: { message: '上游请求或响应处理失败' } }, 502);
   }
 }
 
-// ---------- 业务 ----------
-
-export async function handle(request, env, cfg /* , authed */) {
+export async function handle(request, env, cfg) {
   if (request.method === 'GET') {
     return json(request, env, { ok: true, route: new URL(request.url).pathname }, 200);
   }
 
-  // 读 body:校验用 parse,转发用原始字符串(避免 parse→stringify 丢字段)
   const raw = await request.text();
   let payload;
-  try { payload = JSON.parse(raw || '{}'); }
-  catch { return json(request, env, { error: { message: '请求体不是有效的 JSON' } }, 400); }
+  try {
+    payload = JSON.parse(raw || '{}');
+  } catch {
+    return json(request, env, { error: { message: '请求体不是有效的 JSON' } }, 400);
+  }
 
-  // 出站示例。目标地址只来自 cfg(env),绝不来自 payload —— 否则是 SSRF。
-  // const upstream = await fetch(`${cfg.targetBase}/path`, { method: 'POST', body: raw, headers: { 'content-type': 'application/json' } });
-  // const ct = upstream.headers.get('content-type');
-  // return new Response(upstream.body, { status: upstream.status, headers: withBase(request, env, ct ? { 'content-type': ct } : {}) });
+  // 目标地址只能来自 cfg。真实代理可将 request.signal 传给 fetch，并透传 upstream.body。
+  // const upstream = await fetch(`${cfg.targetBase}/path`, {
+  //   method: 'POST', body: raw, signal: request.signal,
+  //   headers: { 'content-type': 'application/json' },
+  // });
+  // const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+  // return new Response(upstream.body, {
+  //   status: upstream.status,
+  //   headers: responseHeaders(request, env, { 'content-type': contentType }),
+  // });
 
-  return json(request, env, { ok: true, echoKeys: Object.keys(payload) }, 200);
+  return json(request, env, { ok: true, targetConfigured: !!cfg.targetBase, echoKeys: Object.keys(payload) }, 200);
 }
 
-// ---------- 配置探针(排障用) ----------
-// 复制到 functions/health.js,改成 `export default onRequestProbe`。
-// 免鉴权、只返回布尔与变量名,**永不回显变量值**。
-export function onRequestProbe(context) {
-  const { request, env } = context;
-  const config = {};
-  for (const name of CONFIG_SCHEMA) config[name] = !!envStr(env, name);
-  config.ALLOWED_ORIGINS = originAllowlist(env).length;
-  return new Response(JSON.stringify({ ok: true, config }), {
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
+// 将此函数复制到 functions/health.js 并导出为 onRequest；不要把业务 handler 一起复制过去。
+export function onRequestProbe({ request, env }) {
+  if (request.method !== 'GET') return json(request, env, { error: { message: 'Method Not Allowed' } }, 405);
+  const config = Object.fromEntries(CONFIG_SCHEMA.map(name => [name, !!envStr(env, name)]));
+  config.ALLOWED_ORIGINS = originAllowlist(env).length > 0;
+  return json(request, env, { ok: true, config }, 200);
 }
-
-export default onRequest;

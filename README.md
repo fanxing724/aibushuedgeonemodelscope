@@ -1,6 +1,6 @@
 # AI 不会部署系列 · Agent 技能包
 
-两个面向编码 Agent 的 SKILL.md 技能:一个教写 **EdgeOne Pages 边缘函数**,一个教部署 **魔搭创空间(ModelScope Studio)**。内容都以**实际跑通的源码**为基准整理,官方文档提及但源码未验证的写法在文中标 `【未证实】`。
+两个面向编码 Agent 的 SKILL.md 技能：一个面向 **EdgeOne 国际版 Pages Functions**，一个面向 **魔搭创空间（ModelScope Studio）**。内容以官方文档、官方仓库和可验证源码为基准。
 
 ## 安装
 
@@ -26,12 +26,13 @@ Agent 在相关场景也会自动匹配:前者涉及 `functions/` 目录、`onRe
 
 | 技能 | 文件 | 说明 |
 |---|---|---|
-| `edgeone-functions` | `SKILL.md` | 运行时模型、路由约定、handler 与 context、env 配置、响应写法、CORS、本地测试、上线自查、通用坑 |
+| `edgeone-functions` | `SKILL.md` | Pages Edge、Pages Node/Cloud 与 CDN Edge Functions 的运行时判定、路由/handler、env、CORS、流式代理、本地调试与上线排障 |
+| | `references/runtime-routing.md` | 按需加载：国际版 Pages Edge、Pages Node/Cloud、CDN Edge Functions 的目录、入口和运行时选择 |
 | | `references/streaming-proxy.md` | 按需加载:SSE 解析与输出、流末尾 terminal 事件、跨 chunk 文本过滤状态机、协议翻译分层与丢字段清单 |
 | | `assets/route-template.js` | 复制起手的路由骨架:env 严格读取(缺配置即报错,无硬编码默认值)、配置探针、CORS 白名单、方法白名单、JSON/零缓冲透传 |
 | `modelscope-studio` | `SKILL.md` | 单文件:部署模型、运行时三条事实、仓库布局、README 元数据、Dockerfile 与 entrypoint 可直接抄的代码块、环境变量、本地跑、grep 自查、故障对照表 |
 
-`assets/route-template.js` 的 12 条分支已在 Node 18+ 下实跑验证(OPTIONS 预检、方法白名单、缺 env 报错、GET/POST、坏 JSON、鉴权三态、CORS 命中回显与非命中不回显)。它只用标准 Web API,所以**不需要部署到 EdgeOne 就能测试**——这也是技能里反复强调的本地测试打法。
+`assets/route-template.js` 只用标准 Web API，可在正确配置 ESM 的 Node 项目中测试 OPTIONS、方法白名单、缺 env、GET/POST、坏 JSON、鉴权和 CORS；平台绑定与真实路由仍应使用 `edgeone pages dev` 验证。
 
 `modelscope-studio` 里的 entrypoint 片段同样实测过:无 sidecar 配置时正常 `exec` 启动;sidecar 拉不到只降级、不阻断主应用。
 

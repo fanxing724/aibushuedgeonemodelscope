@@ -2,32 +2,71 @@
 
 EdgeOne Pages Functions 支持 `ReadableStream` 响应。本文覆盖:透传/改写上游 SSE、输出另一套 SSE 协议、跨 chunk 文本过滤、协议翻译层设计。
 
-## 1. 解析上游 SSE
+## 1. 按事件解析上游 SSE
+
+不要把每个网络 chunk 当成一个事件，也不要只按单行抓 `data:`。合法 SSE 事件可跨 chunk，并可包含多条 `data:` 行；流结束时还可能没有尾随空行。
 
 ```js
-let buf = '';
-const dec = new TextDecoder();
-const reader = upstream.body.getReader();
-try {
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });      // ① stream:true,多字节不截断
-    let idx;
-    while ((idx = buf.indexOf('\n')) >= 0) {         // ② 按行切,半帧留 buf
-      const line = buf.slice(0, idx).trim();         // ③ trim 吃掉 \r
-      buf = buf.slice(idx + 1);
-      if (!line.startsWith('data:')) continue;       // event:/id:/注释行/心跳忽略
-      const s = line.slice(5).trim();
-      if (s === '[DONE]') continue;
-      let ch; try { ch = JSON.parse(s); } catch { continue; }
-      // ch.choices[0].delta.content / .tool_calls
+async function* sseData(body) {
+  if (!body) return;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let dataLines = [];
+
+  const acceptLine = (rawLine) => {
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    if (line === '') {
+      const event = dataLines.length
+        ? { ready: true, data: dataLines.join('\n') }
+        : { ready: false };
+      dataLines = [];
+      return event;
     }
+    if (line.startsWith(':')) return { ready: false };
+
+    const colon = line.indexOf(':');
+    const field = colon < 0 ? line : line.slice(0, colon);
+    let value = colon < 0 ? '' : line.slice(colon + 1);
+    if (value.startsWith(' ')) value = value.slice(1);
+    if (field === 'data') dataLines.push(value);
+    return { ready: false };
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf('\n')) >= 0) {
+        const event = acceptLine(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        if (event.ready) yield event.data;
+      }
+    }
+
+    buffer += decoder.decode();
+    if (buffer) {
+      const event = acceptLine(buffer);
+      if (event.ready) yield event.data;
+    }
+    const finalEvent = acceptLine('');
+    if (finalEvent.ready) yield finalEvent.data;
+  } finally {
+    reader.releaseLock();
   }
-} finally { reader.releaseLock(); }
+}
+
+for await (const data of sseData(upstream.body)) {
+  if (data === '[DONE]') break;
+  let event;
+  try { event = JSON.parse(data); } catch { continue; }
+  // event.choices?.[0]?.delta?.content
+}
 ```
 
-典型错误:`decode()` 不带 `{stream:true}`;按 `\n\n` 切事件导致最后一块不完整数据被丢;`JSON.parse` 不 try/catch;`reader` 不 `releaseLock`。
+典型错误：`decode()` 不带 `{ stream:true }`；按 chunk 或单行假定事件完整；忽略多行 `data:`；EOF 不 flush；`JSON.parse` 不容错；reader 不释放。
 
 ## 2. 输出 SSE 事件
 
@@ -69,7 +108,7 @@ async start(controller) {
 }
 ```
 
-【待验证】客户端断开是否要把 `context.request.signal` 传给上游 `fetch` 以回收连接。长连接场景上线后压一下。
+调用上游 `fetch` 时传入 `signal: request.signal`，让客户端断开能取消上游连接；上线后仍要压测运行时的取消传播。
 
 ## 4. 跨 chunk 字符串过滤:状态机 + 扣留
 
