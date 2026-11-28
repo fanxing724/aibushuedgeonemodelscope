@@ -27,6 +27,7 @@ Agent 在相关场景也会自动匹配:前者涉及 `functions/`/`edge-function
 | 技能 | 文件 | 说明 |
 |---|---|---|
 | `edgeone-functions` | `SKILL.md` | Pages Edge（functions/ 与 edge-functions/ 同一运行时）、Pages Node/Cloud（node-functions/）与 CDN Edge Functions 的运行时判定、文件路由铁律、Edge/Node 硬限制、env 与 KV 绑定、Makers Models 网关、CORS、流式代理、本地调试与上线排障 |
+| | [`references/global-deployment.md`](skills/edgeone-functions/references/global-deployment.md) | 国际站 Git、CLI 与 ZIP 发布、预览验收、社区技能索引与官方上游 |
 | | `references/runtime-routing.md` | 按需加载：三个入口的目录/导出/context 对照、路由全表与静态优先、5MB·1MB·200ms 等硬限制、环境变量双形态与 KV API、Makers Models（@makers/ 模型与网关）、CLI、官方模板证据与文档链接 |
 | | `references/streaming-proxy.md` | 按需加载:SSE 三种代理模式、严谨帧解析器、流末尾 terminal 事件、跨 chunk 文本过滤状态机、Chat↔Responses 协议翻译分层与丢字段清单、看门狗与取消传播 |
 | | `assets/route-template.js` | 复制起手的路由骨架:env 双形态读取(context.env 优先+全局兜底)与 envBool、fail-closed 令牌门禁、Bearer/x-api-key、CORS 白名单、Makers 模型名归一化、配置探针、JSON/零缓冲透传 |

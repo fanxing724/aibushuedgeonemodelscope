@@ -1,6 +1,6 @@
 ---
 name: edgeone-functions
-description: 开发、迁移、审查或排障 EdgeOne 国际版（EdgeOne Makers，pages.edgeone.ai / edgeone.ai）Pages 函数与 CDN 边缘函数。涉及 functions/、edge-functions/、node-functions/（云端 Node 运行时）、onRequest、文件路由 [id]/[[default]]、context.env 与全局绑定、KV、Makers Models 网关（ai-gateway.edgeone.link、@makers/）、CORS、SSE 流式透传、edgeone.json、本地 edgeone pages/makers dev 调试，以及 404/401/503/545/SSE 卡住等问题时使用。先区分 Pages Edge、Pages Node（Cloud Functions）与 CDN Edge Functions 三个入口，不混用目录、运行时与导出方式。
+description: 开发、迁移、审查或排障 EdgeOne 国际版（EdgeOne Makers，pages.edgeone.ai / edgeone.ai）Pages 函数与 CDN 边缘函数，以及国际站 Git、CLI、ZIP 部署和预览验收。涉及 functions/、edge-functions/、node-functions/（云端 Node 运行时）、onRequest、文件路由 [id]/[[default]]、context.env 与全局绑定、KV、Makers Models 网关（ai-gateway.edgeone.link、@makers/）、CORS、SSE 流式透传、edgeone.json、本地 edgeone pages/makers dev 调试，以及 404/401/503/545/SSE 卡住等问题时使用。先区分 Pages Edge、Pages Node（Cloud Functions）与 CDN Edge Functions 三个入口，不混用目录、运行时与导出方式。
 ---
 
 # EdgeOne 国际版 Functions
@@ -91,7 +91,7 @@ context：Edge 为 `{ request, params, env, waitUntil }`，地理信息 `request
 
 ## 8. 部署与排障清单
 
-直接上传 ZIP：`index.html`、函数目录、`edgeone.json` 必须在压缩包**首层**，打包后 `unzip -l` 核对；「构建成功」不代表路由生效。
+Git 自动发布、国际站 CLI、手动 ZIP、Preview 与 Production 的选择和验收见 [国际版部署](references/global-deployment.md)。静态首页的 ZIP 将 `index.html` 放在包根，有函数或 `edgeone.json` 时一并放在包根；用 `unzip -l` 核对目录。
 
 1. **404 / 返回静态 HTML**：函数目录不在识别的项目根（或 ZIP 多包一层）；路由文件名/大小写与目录模型不符；静态文件同名抢先命中。
 2. **545 Error return from script（首页与所有函数同时挂）**：先查 ZIP 是否多包目录，再查是否混用 `functions/` 与 `edge-functions/`、是否跨函数根导入模块；记录响应里的 `X-NWS-LOG-UUID` 去控制台运行时日志定位。
