@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="./docs/project-cover/cover.light.png">
+  <img src="./docs/project-cover/cover.png" alt="AI 不会部署 · Agent 技能包 项目封面" width="100%">
+</picture>
+
 # AI 不会部署系列 · Agent 技能包
 
 让编码 Agent 帮你把前端、API 或 AI 应用部署到 **EdgeOne 国际版（Makers）** 或 **魔搭创空间（ModelScope Studio）**。每个技能目录包含 `SKILL.md` 和按需读取的参考资料。
